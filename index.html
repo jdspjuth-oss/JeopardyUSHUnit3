@@ -104,6 +104,7 @@ button.choice:not(:disabled):hover{border-color:var(--navy)}
 .padscore b{font:600 1.7rem var(--head);font-variant-numeric:tabular-nums}
 @media (max-width:640px){.board,.pad .board{gap:5px}.cat{padding:5px 2px}}
 @media (prefers-reduced-motion:reduce){.timer i{transition:none}}
+.rdb{background:var(--gold);color:#222;border-radius:10px;padding:8px 16px;font:600 1.5rem var(--head);text-align:center;margin:8px 0}
 </style></head><body>
 <div id="app" class="wrap"></div>
 <script>
@@ -2420,24 +2421,38 @@ const sn=s=>{const e=SES[s];return e?L(s,e,true):esc(s)};
 // ---- seeded game generation: the board and every pad build the same game from the 4-digit code
 function rngf(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
 function shuf(a,r){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function gen(code){
+function gen(code,round){
  const r=rngf(+code||1);
  const v=shuf(VOCAB.map((_,i)=>i),r),st=shuf(ALLSTATES,r);
- const idx=ts=>shuf(QS.map((q,i)=>i).filter(i=>ts.includes(QS[i].t)),r).slice(0,5);
- const cols=[
-  {en:'Vocabulary: Terms',es:'Vocabulario: términos',cells:v.slice(0,5).map(i=>({k:'v',i}))},
-  {en:'Vocabulary: More Terms',es:'Vocabulario: más términos',cells:v.slice(5,10).map(i=>({k:'v',i}))},
-  {en:'Name the State',es:'Nombra el estado',cells:st.slice(0,5).map(s=>({k:'s',s}))},
-  {en:'Washington & the New Nation',es:'Washington y la nueva nación',cells:idx(['wash','lou','time']).map(i=>({k:'c',i}))},
-  {en:'Natives, the West & Texas',es:'Pueblos nativos, el Oeste y Texas',cells:idx(['nat','west','tex']).map(i=>({k:'c',i}))}];
- cols.forEach(col=>col.cells.forEach((c,row)=>{c.val=(row+1)*200;
-  if(c.k==='v')c.opts=shuf([c.i].concat(shuf(VOCAB.map((_,j)=>j).filter(j=>j!==c.i),r).slice(0,3)),r);
+ const grp=ts=>shuf(QS.map((q,i)=>i).filter(i=>ts.includes(QS[i].t)),r);
+ const ga=grp(['wash','lou','time']),gb=grp(['nat','west','tex']);
+ const mk=(en,es,k,arr)=>({en,es,cells:arr.map(x=>k==='s'?{k,s:x}:{k,i:x})});
+ const c1=[
+  mk('Vocabulary: Terms','Vocabulario: términos','v',v.slice(0,5)),
+  mk('Vocabulary: More Terms','Vocabulario: más términos','v',v.slice(5,10)),
+  mk('Name the State','Nombra el estado','s',st.slice(0,5)),
+  mk('Washington & the New Nation','Washington y la nueva nación','c',ga.slice(0,5)),
+  mk('Natives, the West & Texas','Pueblos nativos, el Oeste y Texas','c',gb.slice(0,5))];
+ const v2=v.slice(10).concat(v.slice(0,1));
+ const c2=[
+  mk('Which Definition? (1)','¿Cuál definición? (1)','d',v2.slice(0,5)),
+  mk('Which Definition? (2)','¿Cuál definición? (2)','d',v2.slice(5,10)),
+  mk('Name the State','Nombra el estado','s',st.slice(5,10)),
+  mk('Washington & the New Nation','Washington y la nueva nación','c',ga.slice(5,10)),
+  mk('Natives, the West & Texas','Pueblos nativos, el Oeste y Texas','c',gb.slice(5,10))];
+ const fin=(cols,mult)=>cols.forEach(col=>col.cells.forEach((c,row)=>{c.val=(row+1)*200*mult;
+  if(c.k==='v'||c.k==='d')c.opts=shuf([c.i].concat(shuf(VOCAB.map((_,j)=>j).filter(j=>j!==c.i),r).slice(0,3)),r);
   else if(c.k==='s')c.opts=shuf([c.s].concat(shuf(ALLSTATES.filter(x=>x!==c.s),r).slice(0,3)),r);
   else c.opts=shuf([0,1,2,3],r)}));
- return cols}
+ fin(c1,1);fin(c2,2);
+ // hidden Daily Doubles: 1 in round 1, 2 in round 2 (never the top row, never the same column twice)
+ const place=(cols,n)=>{const cs=shuf([0,1,2,3,4],r).slice(0,n);cs.forEach(ci=>{cols[ci].cells[1+Math.floor(r()*4)].dd=true})};
+ place(c1,1);place(c2,2);
+ return round===2?c2:c1}
 // ---- question view (shared by board and pad)
 function qview(c){
  if(c.k==='v'){const v=VOCAB[c.i];return{map:'',prompt:L(v.d,v.de),choices:c.opts.map(j=>({h:L(VOCAB[j].t,VOCAB[j].te,true),ok:j===c.i})),expl:'<b>'+L(v.t,v.te,true)+':</b> '+L(v.d,v.de)}}
+ if(c.k==='d'){const v=VOCAB[c.i];return{map:'',prompt:L('Which definition matches “'+v.t+'”?','¿Cuál es la definición de «'+v.te+'»?'),choices:c.opts.map(j=>({h:L(VOCAB[j].d,VOCAB[j].de),ok:j===c.i})),expl:'<b>'+L(v.t,v.te,true)+':</b> '+L(v.d,v.de)}}
  if(c.k==='s'){return{map:mapSVG(c.s),prompt:L('Which state is highlighted?','¿Qué estado está resaltado?'),choices:c.opts.map(s=>({h:sn(s),ok:s===c.s})),expl:'<b>'+sn(c.s)+'</b>'}}
  const q=QS[c.i];const o=k=>k===0?[q.a,q.ae]:[q.w[k-1],q.we[k-1]];
  return{map:'',prompt:L(q.q,q.qe),choices:c.opts.map(k=>({h:L(o(k)[0],o(k)[1]),ok:k===0})),expl:L(q.e,q.ee)}}
@@ -2456,7 +2471,7 @@ function langBar(){return'<div class="chips" role="radiogroup" aria-label="Langu
 function bindLang(rerender){document.querySelectorAll('input[name=lang]').forEach(i=>i.addEventListener('change',()=>{LANG=i.value;sset('u3jep-lang',LANG);rerender()}))}
 function topbar(sub,btns){return'<div class="top"><div style="flex:1;min-width:200px"><small>'+L('Elk Grove High School · U.S. History','Escuela Secundaria Elk Grove · Historia de EE. UU.',true)+'</small><h1>'+L('Unit 3 Jeopardy','Jeopardy de la Unidad 3')+'</h1></div>'+(sub||'')+(btns||'')+'</div>'}
 // ====================== BOARD (teacher / projector) ======================
-const S={view:'setup',mode:'teams',np:20,text:'',pl:[],nteams:4,names:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6'],timer:30,link:sget('u3jep-link')||'',code:'',cols:null,used:{},scores:[],cur:null,tm:null};
+const S={view:'setup',round:1,rounds:2,dd:true,mode:'teams',np:20,text:'',pl:[],nteams:4,names:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6'],timer:30,link:sget('u3jep-link')||'',code:'',cols:null,used:{},scores:[],cur:null,tm:null};
 function newCode(){return String(1000+Math.floor(Math.random()*9000))}
 function boardSetup(){
  const teams=S.names.slice(0,S.nteams);
@@ -2464,7 +2479,7 @@ function boardSetup(){
  '<h2 style="margin-top:16px">'+L('Play as','Jugar como',true)+'</h2><div class="chips">'+[['teams','Teams (2\u20136)','Equipos (2\u20136)'],['solo','Individuals (up to 40)','Individuales (hasta 40)']].map(x=>'<label class="opt"><input type="radio" name="md" value="'+x[0]+'"'+(S.mode===x[0]?' checked':'')+'><span>'+L(x[1],x[2],true)+'</span></label>').join('')+'</div>'+
  (S.mode==='teams'?'<div class="chips" style="margin-top:10px">'+[2,3,4,5,6].map(n=>'<label class="opt"><input type="radio" name="nt" value="'+n+'"'+(S.nteams===n?' checked':'')+'><span>'+n+'</span></label>').join('')+'</div><div class="teams" id="tn">'+teams.map((t,i)=>'<input type="text" id="tn'+i+'" value="'+esc(t)+'" aria-label="Team '+(i+1)+'" maxlength="20">').join('')+'</div>':
  '<label for="np" class="note" style="display:block;margin-top:10px">'+L('Number of players (1\u201340)','N\u00famero de jugadores (1\u201340)',true)+'</label><input type="number" id="np" min="1" max="40" value="'+S.np+'" style="width:6em"><label for="pn" class="note" style="display:block;margin-top:10px">'+L('Names, one per line (optional)','Nombres, uno por l\u00ednea (opcional)',true)+'</label><textarea id="pn" rows="6" style="width:100%;font:inherit;border:2px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel);color:var(--fg)" placeholder="Player 1&#10;Player 2">'+esc(S.text)+'</textarea>')+
- '<h2 style="margin-top:16px">'+L('Timer','Cronómetro',true)+'</h2><div class="chips">'+[[0,'Off','No'],[20,'20 s','20 s'],[30,'30 s','30 s'],[45,'45 s','45 s']].map(x=>'<label class="opt"><input type="radio" name="tm" value="'+x[0]+'"'+(S.timer===x[0]?' checked':'')+'><span>'+L(x[1],x[2],true)+'</span></label>').join('')+'</div></div>'+
+ gameOptsHTML()+'<h2 style="margin-top:16px">'+L('Timer','Cronómetro',true)+'</h2><div class="chips">'+[[0,'Off','No'],[20,'20 s','20 s'],[30,'30 s','30 s'],[45,'45 s','45 s']].map(x=>'<label class="opt"><input type="radio" name="tm" value="'+x[0]+'"'+(S.timer===x[0]?' checked':'')+'><span>'+L(x[1],x[2],true)+'</span></label>').join('')+'</div></div>'+
  '<div class="card"><h2>'+L('Team tablets (QR code)','Tabletas de los equipos (código QR)')+'</h2><p class="note" style="margin-top:0">'+L('Open Share on this page, choose “Anyone with the link”, copy the link, and paste it here. Each team scans the code to open an answer pad.','Abre Compartir en esta página, elige “Cualquiera con el enlace”, copia el enlace y pégalo aquí. Cada equipo escanea el código para abrir su hoja de respuestas.')+'</p>'+
  '<input type="url" id="link" placeholder="https://claude.ai/artifact/..." value="'+esc(S.link)+'" style="margin:8px 0"><div id="qrprev"></div></div></div>'+
  '<div class="actions"><button class="btn alt" id="pr">'+L('Practice on my own','Practicar solo',true)+'</button><button class="btn gold" id="go">'+L('Start game','Comenzar el juego',true)+'</button></div>';
@@ -2477,7 +2492,7 @@ function boardSetup(){
  if(!S.code)S.code=newCode();
  const prev=()=>{const u=padURL(S.link,S.code);$('#qrprev').innerHTML=u?'<div class="qrbox">'+qrSVG(u)+'</div><p class="note">'+L('Game code','Código del juego',true)+': <b>'+S.code+'</b></p>':'<p class="note">'+L('The QR code appears here once you paste the link.','El código QR aparece aquí cuando pegues el enlace.')+'</p>'};
  prev();$('#link').addEventListener('input',e=>{S.link=e.target.value.trim();sset('u3jep-link',S.link);prev()});
- $('#go').addEventListener('click',()=>{S.cols=gen(S.code);S.used={};if(S.mode==='teams')S.pl=S.names.slice(0,S.nteams).map((n,i)=>n.trim()||'Team '+(i+1));else{const ls=S.text.split('\n').map(x=>x.trim()).filter(Boolean);S.pl=Array.from({length:S.np},(_,i)=>(ls[i]||'Player '+(i+1)).slice(0,24))}S.scores=S.pl.map(()=>0);S.view='board';boardView()})}
+ $('#go').addEventListener('click',()=>{S.round=1;S.cols=gen(S.code,1);S.used={};if(S.mode==='teams')S.pl=S.names.slice(0,S.nteams).map((n,i)=>n.trim()||'Team '+(i+1));else{const ls=S.text.split('\n').map(x=>x.trim()).filter(Boolean);S.pl=Array.from({length:S.np},(_,i)=>(ls[i]||'Player '+(i+1)).slice(0,24))}S.scores=S.pl.map(()=>0);S.view='board';boardView()})}
 const money=v=>(v<0?'\u2212':'')+'$'+Math.abs(v).toLocaleString();
 function scoresHTML(){
  if(S.pl.length<=6)return'<div class="scores">'+S.scores.map((s,i)=>'<div class="score'+(s<0?' neg':'')+'"><span>'+esc(S.pl[i])+'</span><b>'+money(s)+'</b></div>').join('')+'</div>';
@@ -2487,11 +2502,11 @@ function boardView(){
  clearInterval(S.tm);
  const left=S.cols.reduce((n,c,ci)=>n+c.cells.filter((_,ri)=>!S.used[ci+'-'+ri]).length,0);
  const btns='<button class="tbtn" id="qrb">'+L('QR / join','QR / unirse',true)+'</button><button class="tbtn" id="lg">'+(LANG==='en'?'English':LANG==='es'?'Español':'EN + ES')+'</button><button class="tbtn" id="ng">'+L('New game','Juego nuevo',true)+'</button>';
- app.innerHTML=topbar('',btns)+'<div class="board">'+S.cols.map(c=>'<div class="cat">'+L(c.en,c.es)+'</div>').join('')+
+ app.innerHTML=topbar('',btns)+(S.round===2?'<div class="rdb">'+L('DOUBLE JEOPARDY','DOBLE JEOPARDY',true)+'</div>':'')+'<div class="board">'+S.cols.map(c=>'<div class="cat">'+L(c.en,c.es)+'</div>').join('')+
  [0,1,2,3,4].map(ri=>S.cols.map((c,ci)=>{const u=S.used[ci+'-'+ri];return'<button class="tile'+(u?' used':'')+'" data-c="'+ci+'" data-r="'+ri+'"'+(u?' disabled':'')+' aria-label="'+esc(c.en)+' $'+c.cells[ri].val+'">$'+c.cells[ri].val+'</button>'}).join('')).join('')+'</div>'+scoresHTML()+
- (left===0?finalHTML():'');
+ (left===0?(S.round===1&&S.rounds===2?roundHTML():finalHTML()):'');
  document.querySelectorAll('.tile:not(.used)').forEach(b=>b.addEventListener('click',()=>openQ(+b.dataset.c,+b.dataset.r)));
- $('#qrb').addEventListener('click',showQR);
+ $('#qrb').addEventListener('click',showQR);const r2=$('#r2');if(r2)r2.addEventListener('click',startR2);
  $('#lg').addEventListener('click',()=>{LANG=LANG==='en'?'es':LANG==='es'?'both':'en';sset('u3jep-lang',LANG);boardView()});
  $('#ng').addEventListener('click',()=>{if(!S.askNew){S.askNew=1;$('#ng').textContent=LANG==='es'?'¿Seguro?':'Sure?';setTimeout(()=>{S.askNew=0;if($('#ng'))$('#ng').innerHTML=L('New game','Juego nuevo',true)},3000);return}S.askNew=0;S.code=newCode();S.view='setup';boardSetup()})}
 function finalHTML(){const m=Math.max(...S.scores),w=S.scores.map((s,i)=>s===m?esc(S.pl[i]):null).filter(Boolean);return'<div class="card" style="margin-top:14px;text-align:center"><h2>'+L('Game over','Fin del juego',true)+'</h2><p style="font:600 2rem var(--head);margin:0">'+w.join(' & ')+'</p></div>'}
@@ -2499,8 +2514,9 @@ function showQR(){
  const u=padURL(S.link,S.code);const o=document.createElement('div');o.className='overlay';
  o.innerHTML='<div class="modal"><h2>'+L('Scan to open your team pad','Escanea para abrir la hoja de tu equipo')+'</h2>'+(u?'<div class="qrbox qrbig">'+qrSVG(u)+'</div><code>'+esc(u)+'</code>':'<p>'+L('Paste the share link on the setup screen first (New game).','Primero pega el enlace en la pantalla de configuración (Juego nuevo).')+'</p>')+'<div class="code">'+S.code+'</div><p class="note">'+L('Game code. Pads must use this code.','Código del juego. Las hojas deben usar este código.')+'</p><button class="btn" id="cl">'+L('Close','Cerrar',true)+'</button></div>';
  document.body.appendChild(o);const close=()=>o.remove();o.addEventListener('click',e=>{if(e.target===o)close()});o.querySelector('#cl').addEventListener('click',close)}
-function openQ(ci,ri){S.cur={ci,ri,rev:false,aw:{},t:S.timer};qView()}
+function openQ(ci,ri){if(isDD(S.cols[ci].cells[ri])){S.cur={ci,ri,dd:1,ph:'pick',p:null,w:200};return ddView()}S.cur={ci,ri,rev:false,aw:{},t:S.timer};qView()}
 function qView(){
+ if(S.cur.dd)return ddView();
  const {ci,ri}=S.cur,col=S.cols[ci],c=col.cells[ri],v=qview(c);clearInterval(S.tm);
  app.innerHTML='<div class="board-q"><div class="qhead"><span class="cv">'+L(col.en,col.es,true)+'</span><span class="val">$'+c.val+'</span></div>'+
  (S.timer&&!S.cur.rev?'<div class="timer" id="tbar"><i id="tfill"></i></div>':'')+
@@ -2514,32 +2530,68 @@ function qView(){
  else{
   $('#rev').addEventListener('click',()=>{S.cur.rev=true;qView()});$('#skip').addEventListener('click',()=>{S.cur=null;boardView()});
   if(S.timer){let t=S.timer;const f=$('#tfill');requestAnimationFrame(()=>{f.style.width='100%'});S.tm=setInterval(()=>{t--;const bar=$('#tbar'),fl=$('#tfill');if(!bar){clearInterval(S.tm);return}fl.style.width=Math.max(0,t/S.timer*100)+'%';if(t<=5)bar.classList.add('low');if(t<=0){clearInterval(S.tm)}},1000)}}}
+// ---- Daily Doubles, second round, manual modes
+const rmax=()=>S.round===2?2000:1000;
+const isDD=c=>!!c.dd&&!!S.dd;
+function gameOptsHTML(){return'<h2 style="margin-top:16px">'+L('Game format','Formato del juego',true)+'</h2><div class="chips">'+[[1,'Round 1 only','Solo la ronda 1'],[2,'Round 1 + Double Jeopardy','Ronda 1 + Doble Jeopardy']].map(x=>'<label class="opt"><input type="radio" name="rd" value="'+x[0]+'"'+(S.rounds===x[0]?' checked':'')+'><span>'+L(x[1],x[2],true)+'</span></label>').join('')+'</div><div class="chips" style="margin-top:8px">'+[[1,'Daily Doubles on','Dobles del día: sí'],[0,'Daily Doubles off','Dobles del día: no']].map(x=>'<label class="opt"><input type="radio" name="dd" value="'+x[0]+'"'+((S.dd?1:0)===x[0]?' checked':'')+'><span>'+L(x[1],x[2],true)+'</span></label>').join('')+'</div>'}
+document.addEventListener('change',e=>{const n=e.target&&e.target.name;if(n==='rd')S.rounds=+e.target.value;if(n==='dd')S.dd=e.target.value==='1'});
+function roundHTML(){return'<div class="card" style="margin-top:14px;text-align:center"><h2>'+L('Round 1 complete!','¡Ronda 1 completa!',true)+'</h2><button class="btn gold" id="r2">'+L('Start Double Jeopardy','Comenzar Doble Jeopardy',true)+'</button></div>'}
+function startR2(){S.round=2;S.cols=gen(S.code,2);S.used={};if(typeof isLive==='function'&&isLive())for(const p of online())safeSend(p.conn,wtmsg(p));boardView()}
+function ddView(){
+ const q=S.cur,{ci,ri}=q,col=S.cols[ci],c=col.cells[ri],v=qview(c);clearInterval(S.tm);
+ const head='<div class="qhead"><span class="cv">'+L(col.en,col.es,true)+'</span><span class="val">'+L('Daily Double','Doble del día',true)+'</span></div><div class="rdb">'+L('DAILY DOUBLE!','¡DOBLE DEL DÍA!',true)+'</div>';
+ if(q.ph==='pick'){
+  const pick=S.pl.length<=6?'<div class="chips">'+S.pl.map((n,i)=>'<label class="opt"><input type="radio" name="dp" value="'+i+'"'+(q.p===i?' checked':'')+'><span>'+esc(n)+'</span></label>').join('')+'</div>':'<select id="dps" style="font:inherit;padding:8px;width:100%"><option value="">'+L('Choose…','Elige…')+'</option>'+S.pl.map((n,i)=>'<option value="'+i+'"'+(q.p===i?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
+  app.innerHTML='<div class="board-q">'+head+'<h2>'+L('Who is playing?','¿Quién juega?',true)+'</h2>'+pick+'<h2 style="margin-top:14px"><label for="wg">'+L('Wager','Apuesta',true)+'</label></h2><input type="number" id="wg" min="5" step="5" value="'+q.w+'" style="font-size:1.4rem;width:8em;padding:6px"><p class="note" id="wgn">'+L('Up to their score, or $'+rmax()+' if that is higher.','Hasta su puntaje, o $'+rmax()+' si es mayor.')+'</p><div class="actions"><button class="btn gold" id="ddgo">'+L('Show the question','Mostrar la pregunta',true)+'</button><button class="btn alt" id="skip">'+L('Back to board','Volver al tablero',true)+'</button></div></div>';
+  document.querySelectorAll('input[name=dp]').forEach(i=>i.addEventListener('change',()=>{q.p=+i.value}));
+  const ds=$('#dps');if(ds)ds.addEventListener('change',()=>{q.p=ds.value===''?null:+ds.value});
+  $('#wg').addEventListener('input',e=>{q.w=+e.target.value||0});
+  $('#skip').addEventListener('click',()=>{S.cur=null;boardView()});
+  $('#ddgo').addEventListener('click',()=>{if(q.p==null){$('#wgn').innerHTML='<b>'+L('Choose who is playing first.','Primero elige quién juega.')+'</b>';return}const mx=Math.max(S.scores[q.p],rmax());q.w=Math.max(5,Math.min(mx,Math.round(q.w)||5));q.ph='q';ddView()});return}
+ const rev=q.ph==='rev';
+ app.innerHTML='<div class="board-q">'+head+'<p class="note" style="font-size:1.2rem"><b>'+esc(S.pl[q.p])+'</b> · '+L('wager','apuesta',true)+' <b>$'+q.w+'</b></p><div class="qgrid"><div><p class="prompt">'+v.prompt+'</p>'+(v.map?'<div style="max-width:560px">'+v.map+'</div>':'')+'</div><div class="choices">'+v.choices.map((x,i)=>chText(x,i,x.ok,rev?(x.ok?' good':' dim'):undefined)).join('')+'</div></div>'+
+ (rev?'<div class="expl">'+v.expl+'</div><h2 style="margin-top:16px">'+L('Result','Resultado',true)+'</h2><div class="award"><div class="aw"><b>'+esc(S.pl[q.p])+'</b><button class="p'+(q.res==='+'?' on':'')+'" id="dok">+$'+q.w+'</button><button class="m'+(q.res==='-'?' on':'')+'" id="dno">−$'+q.w+'</button></div></div>':'')+
+ '<div class="actions">'+(rev?'<button class="btn gold" id="done">'+L('Done','Listo',true)+'</button>':'<button class="btn" id="rev">'+L('Show answer','Mostrar respuesta',true)+'</button>')+'</div></div>';
+ if(rev){$('#dok').addEventListener('click',()=>{q.res=q.res==='+'?null:'+';ddView()});$('#dno').addEventListener('click',()=>{q.res=q.res==='-'?null:'-';ddView()});
+  $('#done').addEventListener('click',()=>{if(q.res==='+')S.scores[q.p]+=q.w;else if(q.res==='-')S.scores[q.p]-=q.w;S.used[ci+'-'+ri]=1;S.cur=null;boardView()})}
+ else $('#rev').addEventListener('click',()=>{q.ph='rev';ddView()})}
+
 // ====================== PAD (team tablet) ======================
-const P={code:'',cols:null,res:{},score:0,cur:null,done:false};
+const P={code:'',cols:null,res:{},score:0,cur:null,done:false,round:1};
+const WAGERS=[200,400,600,800,1000,1500,2000];
+function wagerList(mx){return Array.from(new Set(WAGERS.filter(x=>x<=mx).concat([mx]))).sort((a,b)=>a-b)}
+function padRound(){if(Object.keys(P.res).length<25)return'';
+ return P.round===1?'<div class="card" style="margin-top:14px;text-align:center"><h2>'+L('Round 1 complete!','¡Ronda 1 completa!',true)+'</h2><button class="btn gold" id="pr2">'+L('Start Double Jeopardy','Comenzar Doble Jeopardy',true)+'</button></div>':'<div class="card" style="margin-top:14px;text-align:center"><h2>'+L('All done!','¡Terminaste!',true)+'</h2><p style="font:600 1.6rem var(--head);margin:0">'+(P.score<0?'−':'')+'$'+Math.abs(P.score).toLocaleString()+'</p></div>'}
+function padDD(){
+ const {ci,ri}=P.cur,col=P.cols[ci],mx=Math.max(P.score,P.round===2?2000:1000);
+ app.innerHTML=topbar('','')+'<div class="qhead"><span class="cv">'+L(col.en,col.es,true)+'</span></div><div class="rdb">'+L('DAILY DOUBLE!','¡DOBLE DEL DÍA!',true)+'</div><h2>'+L('Choose your wager','Elige tu apuesta',true)+'</h2><div class="chips">'+wagerList(mx).map(w=>'<button class="btn alt wv" data-v="'+w+'">$'+w+'</button>').join('')+'</div>';
+ document.querySelectorAll('.wv').forEach(b=>b.addEventListener('click',()=>{P.cur.w=+b.dataset.v;padQ()}))}
+
 function padStart(){
  const code=location.hash.slice(5);
- if(P.code!==code){P.code=code;P.cols=gen(code);let r={};try{r=JSON.parse(sget('u3jep-pad-'+code)||'{}')}catch(e){}P.res=r.res||{};P.score=r.score||0}
+ if(P.code!==code){P.code=code;let r={};try{r=JSON.parse(sget('u3jep-pad-'+code)||'{}')}catch(e){}P.res=r.res||{};P.score=r.score||0;P.round=r.round||1;P.cols=gen(code,P.round)}
  P.cur=null;padView()}
-function padSave(){sset('u3jep-pad-'+P.code,JSON.stringify({res:P.res,score:P.score}))}
+function padSave(){sset('u3jep-pad-'+P.code,JSON.stringify({res:P.res,score:P.score,round:P.round}))}
 function padView(){
- app.innerHTML=topbar('','<button class="tbtn" id="pnew">'+L('New board','Tablero nuevo',true)+'</button><button class="tbtn" id="pmenu">'+L('Menu','Men\u00fa',true)+'</button>')+'<div class="pad"><div class="padscore"><span>'+L('Your score','Tu puntaje',true)+' · '+L('Game','Juego',true)+' '+esc(P.code)+'</span><b>'+(P.score<0?'−':'')+'$'+Math.abs(P.score).toLocaleString()+'</b></div><p class="note" style="margin:0 0 10px">'+L('When your teacher calls a tile, tap it here to see the question and choose an answer.','Cuando tu maestro llame una casilla, tócala aquí para ver la pregunta y elegir una respuesta.')+'</p>'+
+ app.innerHTML=topbar('','<button class="tbtn" id="pnew">'+L('New board','Tablero nuevo',true)+'</button><button class="tbtn" id="pmenu">'+L('Menu','Men\u00fa',true)+'</button>')+'<div class="pad">'+(P.round===2?'<div class="rdb">'+L('DOUBLE JEOPARDY','DOBLE JEOPARDY',true)+'</div>':'')+'<div class="padscore"><span>'+L('Your score','Tu puntaje',true)+' · '+L('Game','Juego',true)+' '+esc(P.code)+'</span><b>'+(P.score<0?'−':'')+'$'+Math.abs(P.score).toLocaleString()+'</b></div><p class="note" style="margin:0 0 10px">'+L('When your teacher calls a tile, tap it here to see the question and choose an answer.','Cuando tu maestro llame una casilla, tócala aquí para ver la pregunta y elegir una respuesta.')+'</p>'+
  '<div class="board">'+P.cols.map(c=>'<div class="cat">'+L(c.en,c.es)+'</div>').join('')+
- [0,1,2,3,4].map(ri=>P.cols.map((c,ci)=>{const r=P.res[ci+'-'+ri];return'<button class="tile'+(r?' '+r:'')+'" data-c="'+ci+'" data-r="'+ri+'"'+(r?' disabled':'')+' aria-label="'+esc(c.en)+' $'+c.cells[ri].val+'">'+(r==='ok'?'✓':r==='bad'?'✗':'$'+c.cells[ri].val)+'</button>'}).join('')).join('')+'</div>'+
+ [0,1,2,3,4].map(ri=>P.cols.map((c,ci)=>{const r=P.res[ci+'-'+ri];return'<button class="tile'+(r?' '+r:'')+'" data-c="'+ci+'" data-r="'+ri+'"'+(r?' disabled':'')+' aria-label="'+esc(c.en)+' $'+c.cells[ri].val+'">'+(r==='ok'?'✓':r==='bad'?'✗':'$'+c.cells[ri].val)+'</button>'}).join('')).join('')+'</div>'+padRound()+
  '<div class="card" style="margin-top:14px"><h2>'+L('Language','Idioma',true)+'</h2>'+langBar()+'</div></div>';
  bindLang(padView);
+ const p2=$('#pr2');if(p2)p2.addEventListener('click',()=>{P.round=2;P.res={};P.cols=gen(P.code,2);padSave();padView()});
  $('#pnew').addEventListener('click',()=>{const k=newCode();sset('u3jep-practice',k);location.hash='#pad-'+k});$('#pmenu').addEventListener('click',()=>{history.pushState('',document.title,location.pathname+location.search);start()});
- document.querySelectorAll('.tile:not(:disabled)').forEach(b=>b.addEventListener('click',()=>{P.cur={ci:+b.dataset.c,ri:+b.dataset.r,ans:null};padQ()}))}
+ document.querySelectorAll('.tile:not(:disabled)').forEach(b=>b.addEventListener('click',()=>{P.cur={ci:+b.dataset.c,ri:+b.dataset.r,ans:null};if(P.cols[P.cur.ci].cells[P.cur.ri].dd){P.cur.dd=1;P.cur.w=null;padDD()}else padQ()}))}
 function padQ(){
  const {ci,ri}=P.cur,col=P.cols[ci],c=col.cells[ri],v=qview(c),a=P.cur.ans;
  app.innerHTML=topbar('','')+'<div class="qhead"><span class="cv">'+L(col.en,col.es,true)+'</span><span class="val">$'+c.val+'</span></div><p class="prompt">'+v.prompt+'</p>'+(v.map?'<div style="max-width:520px;margin:0 auto 10px">'+v.map+'</div>':'')+
  '<div class="choices">'+v.choices.map((x,i)=>chText(x,i,x.ok,a===null?undefined:(x.ok?' good':(i===a?' bad':' dim')))).join('')+'</div>'+
- (a===null?'':'<div class="fb '+(v.choices[a].ok?'good':'bad')+'">'+(v.choices[a].ok?L('Correct!','¡Correcto!',true)+' +$'+c.val:L('Not quite.','Todavía no.',true)+' −$'+c.val)+'</div><div class="expl">'+v.expl+'</div><div class="actions"><button class="btn" id="back">'+L('Back to the board','Volver al tablero',true)+'</button></div>');
+ (a===null?'':'<div class="fb '+(v.choices[a].ok?'good':'bad')+'">'+(v.choices[a].ok?L('Correct!','¡Correcto!',true)+' +$'+(P.cur.w||c.val):L('Not quite.','Todavía no.',true)+' −$'+(P.cur.w||c.val))+'</div><div class="expl">'+v.expl+'</div><div class="actions"><button class="btn" id="back">'+L('Back to the board','Volver al tablero',true)+'</button></div>');
  if(a===null)document.querySelectorAll('.choice').forEach(b=>b.addEventListener('click',()=>padAnswer(+b.dataset.i)));
  else $('#back').addEventListener('click',()=>{P.cur=null;padView()})}
 function padAnswer(i){
  const {ci,ri}=P.cur,c=P.cols[ci].cells[ri],ok=qview(c).choices[i].ok;P.cur.ans=i;
- P.res[ci+'-'+ri]=ok?'ok':'bad';P.score+=ok?c.val:-c.val;padSave();padQ()}
-addEventListener('keydown',e=>{if(!/^[1-4a-dA-D]$/.test(e.key)||e.ctrlKey||e.metaKey||e.target.tagName==='INPUT')return;const i=isNaN(+e.key)?'abcd'.indexOf(e.key.toLowerCase()):+e.key-1;if(isPad()){if(P.cur&&P.cur.ans===null)padAnswer(i)}});
+ const w=P.cur.w||c.val;P.res[ci+'-'+ri]=ok?'ok':'bad';P.score+=ok?w:-w;padSave();padQ()}
+addEventListener('keydown',e=>{if(!/^[1-4a-dA-D]$/.test(e.key)||e.ctrlKey||e.metaKey||e.target.tagName==='INPUT')return;const i=isNaN(+e.key)?'abcd'.indexOf(e.key.toLowerCase()):+e.key-1;if(isPad()){if(P.cur&&P.cur.ans===null&&(!P.cur.dd||P.cur.w))padAnswer(i)}});
 function start(){clearInterval(S.tm);if(isPad())padStart();else if(S.view==='setup')boardSetup();else if(S.cur)qView();else boardView()}
 start();
 </script>
